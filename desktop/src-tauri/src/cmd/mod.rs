@@ -14,6 +14,7 @@ pub mod server_cmd;
 pub mod skill;
 pub mod transcribe;
 pub mod ui;
+pub mod voiceprint_cmd;
 pub mod ytdlp;
 
 pub use transcribe::TranscribeOptions;

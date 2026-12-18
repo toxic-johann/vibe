@@ -12,9 +12,13 @@ interface SpeakerLabelProps {
 	/** Every speaker index the transcript knows, in order. */
 	speakers: number[]
 	speakerNames?: SpeakerNames
+	/** Known voiceprint names for autocomplete suggestions. */
+	knownVoiceprints?: string[]
 	/** A finished transcript can be edited; a running one only shows the label. */
 	editable: boolean
 	onRename: (speaker: number, name: string) => void
+	/** Persist this speaker's voiceprint under `name` for automatic cross-meeting recognition. */
+	onEnrollVoiceprint?: (speaker: number, name: string) => void
 	/** Move this line to another speaker, or to a brand-new one past the last index. */
 	onAssign: (speaker: number) => void
 }
@@ -29,23 +33,42 @@ const interactiveChipClass =
  * same popover moves just this line to another speaker. A line diarization missed gets a dashed
  * placeholder instead, so it can be given a speaker too.
  */
-export function SpeakerLabel({ speaker, speakers, speakerNames, editable, onRename, onAssign }: SpeakerLabelProps) {
+export function SpeakerLabel({
+	speaker,
+	speakers,
+	speakerNames,
+	knownVoiceprints,
+	editable,
+	onRename,
+	onEnrollVoiceprint,
+	onAssign,
+}: SpeakerLabelProps) {
 	const label = m.speakerPrefix()
 	const current = speaker != null ? speakerNames?.[speaker] : undefined
 	const [open, setOpen] = useState(false)
 	const [draft, setDraft] = useState(current ?? '')
+	const [rememberVoice, setRememberVoice] = useState(false)
 	// Escape throws the draft away; every other way of closing (Enter, clicking elsewhere) keeps it.
 	const cancelledRef = useRef(false)
 
 	useEffect(() => {
-		if (open) setDraft(current ?? '')
+		if (open) {
+			setDraft(current ?? '')
+			setRememberVoice(false)
+		}
 	}, [current, open])
 
 	if (speaker == null && (!editable || speakers.length === 0)) return null
 	if (speaker != null && !editable) return <span className={chipClass}>{speakerName(speaker, label, speakerNames)}</span>
 
 	function saveName() {
-		if (speaker != null) onRename(speaker, draft)
+		if (speaker != null) {
+			onRename(speaker, draft)
+			const trimmed = draft.trim()
+			if (rememberVoice && trimmed && onEnrollVoiceprint) {
+				onEnrollVoiceprint(speaker, trimmed)
+			}
+		}
 	}
 
 	function handleOpenChange(next: boolean) {
@@ -97,6 +120,7 @@ export function SpeakerLabel({ speaker, speakers, speakerNames, editable, onRena
 						<p className="mb-2 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">{m.renameSpeaker()}</p>
 						<Input
 							autoFocus
+							list={knownVoiceprints?.length ? 'vibe-known-voiceprints' : undefined}
 							value={draft}
 							onChange={(event) => setDraft(event.target.value.slice(0, 64))}
 							onKeyDown={(event) => {
@@ -106,6 +130,24 @@ export function SpeakerLabel({ speaker, speakers, speakerNames, editable, onRena
 							placeholder={`${label} ${speaker + 1}`}
 							className="h-9"
 						/>
+						{knownVoiceprints && knownVoiceprints.length > 0 && (
+							<datalist id="vibe-known-voiceprints">
+								{knownVoiceprints.map((name) => (
+									<option key={name} value={name} />
+								))}
+							</datalist>
+						)}
+						{onEnrollVoiceprint && (
+							<label className="mt-2 flex cursor-pointer items-center gap-2 text-[12px] text-muted-foreground select-none hover:text-foreground">
+								<input
+									type="checkbox"
+									checked={rememberVoice}
+									onChange={(event) => setRememberVoice(event.target.checked)}
+									className="h-3.5 w-3.5 rounded border-border accent-primary"
+								/>
+								<span>Remember voiceprint</span>
+							</label>
+						)}
 					</form>
 				)}
 				<p className="mb-2 text-[11px] font-medium tracking-[0.08em] text-muted-foreground uppercase">{m.speakerOfThisLine()}</p>
