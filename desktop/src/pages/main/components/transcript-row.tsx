@@ -36,6 +36,7 @@ interface TranscriptRowProps {
 	activeId: number
 	options: TranscriptViewOptions
 	speakerNames?: SpeakerNames
+	knownVoiceprints?: string[]
 	/** Every speaker index the transcript knows, so a row can be moved to one of them. */
 	speakers: number[]
 	onStartEdit: (id: number, caret: CaretIntent) => void
@@ -43,6 +44,7 @@ interface TranscriptRowProps {
 	onCommit: (sentence: Sentence, text: string, then?: 'next' | 'previous') => void
 	onMove: (id: number, direction: 1 | -1, caret: CaretIntent) => void
 	onRenameSpeaker: (speaker: number, name: string) => void
+	onEnrollVoiceprint?: (speaker: number, name: string) => void
 	onAssignSpeaker: (row: Paragraph, speaker: number) => void
 }
 
@@ -55,12 +57,14 @@ const TranscriptRow = memo(function TranscriptRow({
 	activeId,
 	options,
 	speakerNames,
+	knownVoiceprints,
 	speakers,
 	onStartEdit,
 	onCancel,
 	onCommit,
 	onMove,
 	onRenameSpeaker,
+	onEnrollVoiceprint,
 	onAssignSpeaker,
 }: TranscriptRowProps) {
 	const single = row.sentences.length === 1
@@ -134,8 +138,10 @@ const TranscriptRow = memo(function TranscriptRow({
 						speaker={row.speaker}
 						speakers={speakers}
 						speakerNames={speakerNames}
+						knownVoiceprints={knownVoiceprints}
 						editable={editable}
 						onRename={onRenameSpeaker}
+						onEnrollVoiceprint={onEnrollVoiceprint}
 						onAssign={(speaker) => onAssignSpeaker(row, speaker)}
 					/>
 				)}

@@ -2,11 +2,13 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { defaultRangeExtractor, useVirtualizer, type Range as VirtualRange } from '@tanstack/react-virtual'
 import { ArrowDownToLine, AudioLines } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { m } from '~/paraglide/messages.js'
 import { getLocale, getTextDirection } from '~/paraglide/runtime.js'
 import { Button } from '~/components/ui/button'
 import { groupSegments, replaceSentence, segmentsOf, type Paragraph, type Sentence } from '~/lib/transcript-grouping'
 import { cn } from '~/lib/style'
+import { enrollVoiceprint, ensureVoiceprintModel, listVoiceprints, VOICEPRINTS_CHANGED_EVENT } from '~/lib/voiceprints'
 import { usePreferenceProvider } from '~/providers/preference'
 import { useSession } from '../session'
 import type { Job } from '../hooks/use-transcribe-queue'
@@ -18,6 +20,7 @@ import QuietRow from './quiet-row'
 import RecoveredRecordingCard from './recovered-recording'
 import type { CaretIntent } from './segment-editor'
 import SummaryView from './summary-view'
+import { SpeakerBar } from './speaker-bar'
 import TranscriptRow, { CENTISECONDS_PER_SECOND, type EditTarget } from './transcript-row'
 
 /** Keys that scroll the transcript, so pressing one means the reader is steering. */
@@ -273,7 +276,43 @@ export default function TranscriptView({
 		[job.id, job.segments, moveEdit, queue],
 	)
 
+	const [knownVoiceprints, setKnownVoiceprints] = useState<string[]>([])
+	useEffect(() => {
+		const refresh = () => {
+			void listVoiceprints()
+				.then((items) => setKnownVoiceprints(items.map((item) => item.name)))
+				.catch(() => {})
+		}
+		refresh()
+		window.addEventListener(VOICEPRINTS_CHANGED_EVENT, refresh)
+		return () => window.removeEventListener(VOICEPRINTS_CHANGED_EVENT, refresh)
+	}, [job.id])
+
 	const renameSpeaker = useCallback((speaker: number, name: string) => queue.setSpeakerName(job.id, speaker, name), [job.id, queue])
+	const enrollSpeakerVoiceprint = useCallback(
+		(speaker: number, name: string) => {
+			if (!job.path || job.segments.length === 0) return
+			void (async () => {
+				try {
+					const ready = await ensureVoiceprintModel()
+					if (!ready) return
+					const count = await enrollVoiceprint({
+						audioPath: job.path,
+						segments: job.segments,
+						speaker,
+						name,
+						source: job.name || job.id,
+					})
+					setKnownVoiceprints((prev) => (prev.includes(name) ? prev : [...prev, name].sort()))
+					toast.success(`Saved voiceprint for ${name} (${count} sample${count === 1 ? '' : 's'})`)
+				} catch (error) {
+					console.error('voiceprint enroll failed:', error)
+					toast.error(`Failed to save voiceprint for ${name}`)
+				}
+			})()
+		},
+		[job.id, job.name, job.path, job.segments],
+	)
 	/** A row's speaker is the speaker of every stored line it draws from. */
 	const assignSpeaker = useCallback(
 		(row: Paragraph, speaker: number) => {
@@ -306,6 +345,20 @@ export default function TranscriptView({
 						onDraftChange={(name) => queue.previewJobName(job.id, name)}
 						onRename={(name) => queue.renameJob(job.id, name)}
 					/>
+
+					{options.showSpeakers && (
+						<SpeakerBar
+							jobId={job.id}
+							audioPath={job.path}
+							segments={job.segments}
+							speakers={speakers}
+							speakerNames={job.speakerNames}
+							knownVoiceprints={knownVoiceprints}
+							editable={editable}
+							onRenameSpeaker={renameSpeaker}
+							onEnrollVoiceprint={job.path ? enrollSpeakerVoiceprint : undefined}
+						/>
+					)}
 
 					{job.status === 'error' && <p className="mb-8 text-sm text-destructive">{job.error}</p>}
 
@@ -364,12 +417,14 @@ export default function TranscriptView({
 										activeId={holds(activeId) ? activeId : -1}
 										options={options}
 										speakerNames={job.speakerNames}
+										knownVoiceprints={knownVoiceprints}
 										speakers={speakers}
 										onStartEdit={startEdit}
 										onCancel={cancelEdit}
 										onCommit={commitEdit}
 										onMove={moveEdit}
 										onRenameSpeaker={renameSpeaker}
+										onEnrollVoiceprint={job.path ? enrollSpeakerVoiceprint : undefined}
 										onAssignSpeaker={assignSpeaker}
 									/>
 								</div>

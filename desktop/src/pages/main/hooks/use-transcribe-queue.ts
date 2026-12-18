@@ -31,10 +31,12 @@ import {
 	renameTranscript,
 	saveTranscript,
 	updateTranscriptSegments,
+	updateTranscriptSpeakerNames,
 	type TranscriptRecord,
 	type SaveTranscriptResult,
 	type TranscriptEntry,
 } from '~/lib/transcripts-store'
+import { identifySpeakers } from '~/lib/voiceprints'
 import type { ProjectSource } from '~/lib/types'
 import { ErrorModalContext } from '~/providers/error-modal'
 import { useModelGates } from '~/providers/model-gates'
@@ -341,7 +343,19 @@ export function useTranscribeQueue(): TranscribeQueue {
 						},
 					})
 					const seconds = Math.round((performance.now() - startedAt) / 1000)
-					patch(next.id, { status: 'done', progress: 100, segments: result.segments, seconds })
+					let matchedSpeakerNames = next.speakerNames
+					if (!abortCurrentRef.current && !abortAllRef.current) {
+						try {
+							const identified = await identifySpeakers(next.path, result.segments)
+							if (Object.keys(identified).length > 0) {
+								matchedSpeakerNames = { ...identified, ...next.speakerNames }
+							}
+						} catch (error) {
+							console.warn('voiceprint identification skipped:', error)
+						}
+					}
+					const completedJob = matchedSpeakerNames ? { ...next, speakerNames: matchedSpeakerNames } : next
+					patch(next.id, { status: 'done', progress: 100, segments: result.segments, speakerNames: matchedSpeakerNames, seconds })
 					completedAny = true
 					runDone += 1
 					runSeconds += seconds
@@ -351,12 +365,17 @@ export function useTranscribeQueue(): TranscribeQueue {
 						// re-read the live path so completion can never target the folder's old name.
 						void serializeProjectOperation(next.id, async () => {
 							const savedPath = jobsRef.current.find((candidate) => candidate.id === next.id)?.savedPath
-							if (savedPath && (await updateTranscriptSegments(savedPath, result.segments))) notifyTranscriptsChanged()
+							if (savedPath && (await updateTranscriptSegments(savedPath, result.segments))) {
+								if (matchedSpeakerNames && Object.keys(matchedSpeakerNames).length > 0) {
+									await updateTranscriptSpeakerNames(savedPath, matchedSpeakerNames)
+								}
+								notifyTranscriptsChanged()
+							}
 						})
 					} else {
-						persist(next, result.segments)
+						persist(completedJob, result.segments)
 					}
-					if (!abortCurrentRef.current && !abortAllRef.current) void autoExportJob(next, result.segments)
+					if (!abortCurrentRef.current && !abortAllRef.current) void autoExportJob(completedJob, result.segments)
 					// An abort resolves as a success carrying the partial segments, so only these flags tell them apart.
 					if (abortCurrentRef.current || abortAllRef.current) {
 						trackTranscribeCancelled('main', next.path)

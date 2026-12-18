@@ -62,6 +62,7 @@ async fn main() -> Result<()> {
         .manage(tray::TrayState::default())
         .manage(keepawake::KeepAwake::new())
         .manage(updater::Updater::default())
+        .manage(cmd::voiceprint_cmd::VoiceprintState::default())
         .manage(tokio::sync::Mutex::<Option<handoff::HandoffState>>::new(None))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
@@ -130,6 +131,14 @@ async fn main() -> Result<()> {
             cmd::skill::get_agent_paths,
             tray::set_tray,
             cmd::transcribe::transcribe,
+            cmd::voiceprint_cmd::voiceprint_model_ready,
+            cmd::voiceprint_cmd::voiceprint_list,
+            cmd::voiceprint_cmd::voiceprint_remove,
+            cmd::voiceprint_cmd::voiceprint_remove_sample,
+            cmd::voiceprint_cmd::voiceprint_rename,
+            cmd::voiceprint_cmd::voiceprint_get_sample_audio,
+            cmd::voiceprint_cmd::voiceprint_enroll,
+            cmd::voiceprint_cmd::voiceprint_identify,
             cmd::files::glob_files,
             cmd::files::pick_media_paths,
             cmd::download::download_model,

@@ -35,10 +35,10 @@ pub fn resolve_model_destination(folder: &Path, path: &Path) -> Result<PathBuf> 
             .and_then(|extension| extension.to_str())
             .map(str::to_ascii_lowercase)
             .as_deref(),
-        Some("bin") | Some("gguf")
+        Some("bin") | Some("gguf") | Some("onnx")
     );
     if !is_weights {
-        bail!("{} is not a .bin or .gguf model file", path.display());
+        bail!("{} is not a .bin, .gguf, or .onnx model file", path.display());
     }
     let resolved = resolve_in_folder(folder, path)?;
     // The download writes `<name>.part` and renames it over `<name>`; a symlink at either would
